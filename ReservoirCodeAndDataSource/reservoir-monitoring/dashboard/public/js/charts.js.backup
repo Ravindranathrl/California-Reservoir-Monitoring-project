@@ -1,0 +1,323 @@
+// Chart configuration and update functions
+
+// Initialize charts on document ready
+document.addEventListener('DOMContentLoaded', () => {
+  // Initialize the elevation chart
+  initializeElevationChart();
+  
+  // Initialize the comparison chart
+  initializeComparisonChart();
+});
+
+// Initialize the elevation chart
+function initializeElevationChart() {
+  const ctx = document.getElementById('elevationChart').getContext('2d');
+  
+  charts.elevation = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: []
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        title: {
+          display: true,
+          text: 'Reservoir Elevation Over Time',
+          font: {
+            size: 16
+          }
+        },
+        tooltip: {
+          mode: 'index',
+          intersect: false
+        },
+        legend: {
+          position: 'top',
+        }
+      },
+      scales: {
+        x: {
+          display: true,
+          title: {
+            display: true,
+            text: 'Date'
+          }
+        },
+        y: {
+          display: true,
+          title: {
+            display: true,
+            text: 'Elevation (feet)'
+          }
+        }
+      }
+    }
+  });
+}
+
+// Initialize the comparison chart
+function initializeComparisonChart() {
+  const ctx = document.getElementById('comparisonChart').getContext('2d');
+  
+  charts.comparison = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: 'Min Elevation',
+          backgroundColor: 'rgba(255, 99, 132, 0.5)',
+          borderColor: 'rgb(255, 99, 132)',
+          borderWidth: 1,
+          data: []
+        },
+        {
+          label: 'Avg Elevation',
+          backgroundColor: 'rgba(54, 162, 235, 0.5)',
+          borderColor: 'rgb(54, 162, 235)',
+          borderWidth: 1,
+          data: []
+        },
+        {
+          label: 'Max Elevation',
+          backgroundColor: 'rgba(75, 192, 192, 0.5)',
+          borderColor: 'rgb(75, 192, 192)',
+          borderWidth: 1,
+          data: []
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        title: {
+          display: true,
+          text: 'Reservoir Elevation Comparison',
+          font: {
+            size: 16
+          }
+        },
+        tooltip: {
+          mode: 'index',
+          intersect: false
+        },
+        legend: {
+          position: 'top',
+        }
+      },
+      scales: {
+        x: {
+          display: true,
+          title: {
+            display: true,
+            text: 'Reservoir'
+          }
+        },
+        y: {
+          display: true,
+          title: {
+            display: true,
+            text: 'Elevation (feet)'
+          }
+        }
+      }
+    }
+  });
+}
+
+// Update the charts with new data
+function updateCharts() {
+  if (selectedReservoir) {
+    updateSingleReservoirChart();
+  } else {
+    updateAllReservoirsChart();
+  }
+  
+  updateComparisonChart();
+}
+
+/**
+ * Update single reservoir chart with filtered data
+ * @param {string} reservoirName - Name of the reservoir
+ * @param {Array} reservoirData - Array of data objects for the reservoir
+ */
+function updateSingleReservoirChart(reservoirName, reservoirData) {
+  if (!reservoirData || reservoirData.length === 0) {
+    console.log('No data available for ' + reservoirName);
+    return;
+  }
+
+  // Set date range slider to match available data
+  const dates = reservoirData.map(d => new Date(d.date));
+  const minDate = new Date(Math.min.apply(null, dates));
+  const maxDate = new Date(Math.max.apply(null, dates));
+  
+  // Ensure max date goes to 2027 if data is available
+  document.getElementById('date-start').valueAsDate = minDate;
+  document.getElementById('date-end').valueAsDate = maxDate;
+  
+  // Filter data by date range if date inputs are available
+  if (document.getElementById('date-start') && document.getElementById('date-end')) {
+    const startDate = document.getElementById('date-start').valueAsDate;
+    const endDate = document.getElementById('date-end').valueAsDate;
+    
+    if (startDate && endDate) {
+      reservoirData = reservoirData.filter(d => {
+        const date = new Date(d.date);
+        return date >= startDate && date <= endDate;
+      });
+    }
+  }
+
+  // Sort data by date
+  reservoirData.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+  // Update chart
+  if (elevationChart) {
+    const labels = reservoirData.map(d => d.date);
+    const data = reservoirData.map(d => d.elevation);
+    
+    elevationChart.data.labels = labels;
+    elevationChart.data.datasets[0].data = data;
+    elevationChart.data.datasets[0].label = formatReservoirName(reservoirName) + ' Elevation';
+    elevationChart.options.scales.y.title.text = 'Elevation (feet)';
+    elevationChart.update();
+    
+    console.log('Updated chart with ' + labels.length + ' data points');
+  }
+  
+  // Also update the statistics display if we have that function
+  if (typeof updateStatistics === 'function') {
+    updateStatistics(reservoirName, reservoirData);
+  }
+}
+
+// Update the chart for all reservoirs
+function updateAllReservoirsChart() {
+  const datasets = [];
+  const colorPalette = [
+    'rgb(255, 99, 132)',
+    'rgb(54, 162, 235)',
+    'rgb(255, 205, 86)',
+    'rgb(75, 192, 192)',
+    'rgb(153, 102, 255)',
+    'rgb(255, 159, 64)',
+    'rgb(201, 203, 207)'
+  ];
+  
+  let maxDataPoints = 0;
+  let labels = [];
+  
+  // Process data for each reservoir
+  reservoirs.forEach((reservoir, index) => {
+    const data = reservoirData[reservoir.id];
+    if (!data || data.length === 0) return;
+    
+    // Filter data based on selected date range
+    const filteredData = filterDataByDateRange(data);
+    
+    // Sort data by date
+    filteredData.sort((a, b) => a.date.localeCompare(b.date));
+    
+    if (filteredData.length > maxDataPoints) {
+      maxDataPoints = filteredData.length;
+      labels = filteredData.map(item => formatDate(item.date));
+    }
+    
+    const color = colorPalette[index % colorPalette.length];
+    
+    datasets.push({
+      label: formatReservoirName(reservoir.name),
+      backgroundColor: `${color.replace('rgb', 'rgba').replace(')', ', 0.1)')}`,
+      borderColor: color,
+      pointBackgroundColor: color,
+      pointBorderColor: '#fff',
+      pointHoverBackgroundColor: '#fff',
+      pointHoverBorderColor: color,
+      pointRadius: 1,
+      pointHoverRadius: 3,
+      data: filteredData.map(item => item.elevation)
+    });
+  });
+  
+  // Update the elevation chart
+  charts.elevation.data.labels = labels;
+  charts.elevation.data.datasets = datasets;
+  
+  charts.elevation.options.plugins.title.text = 'All Reservoirs Elevation Over Time';
+  
+  charts.elevation.update();
+}
+
+// Update the comparison chart
+function updateComparisonChart() {
+  // Fetch stats from API
+  fetch('/api/stats')
+    .then(response => response.json())
+    .then(data => {
+      if (data.length === 0) return;
+      
+      // Sort reservoirs alphabetically
+      data.sort((a, b) => {
+        const nameA = a.reservoir_name || '';
+        const nameB = b.reservoir_name || '';
+        return nameA.localeCompare(nameB);
+      });
+      
+      // Extract data for chart
+      const labels = data.map(item => formatReservoirName(item.reservoir_name || ''));
+      const minValues = data.map(item => item.min_elevation || 0);
+      const avgValues = data.map(item => item.avg_elevation || 0);
+      const maxValues = data.map(item => item.max_elevation || 0);
+      
+      // Update chart data
+      charts.comparison.data.labels = labels;
+      charts.comparison.data.datasets[0].data = minValues;
+      charts.comparison.data.datasets[1].data = avgValues;
+      charts.comparison.data.datasets[2].data = maxValues;
+      
+      // Update chart
+      charts.comparison.update();
+    })
+    .catch(error => console.error('Error fetching stats for comparison chart:', error));
+}
+
+// Filter data by selected date range
+function filterDataByDateRange(data) {
+  if (dateRangeValue === 'all') {
+    return data;
+  }
+  
+  // First sort the data chronologically
+  const sortedData = [...data].sort((a, b) => a.date.localeCompare(b.date));
+  
+  // Get the most recent date in the dataset
+  const mostRecentDate = sortedData.length > 0 ? sortedData[sortedData.length - 1].date : null;
+  
+  if (!mostRecentDate) {
+    return data; // No date data available
+  }
+  
+  // Create a Date object for the most recent date in the dataset
+  const parts = mostRecentDate.split('-');
+  const latestDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+  
+  // Calculate cutoff date relative to the most recent date
+  const days = parseInt(dateRangeValue);
+  const cutoffDate = new Date(latestDate);
+  cutoffDate.setDate(cutoffDate.getDate() - days);
+  
+  // Format cutoff date as YYYY-MM-DD for comparison
+  const cutoffDateStr = cutoffDate.toISOString().split('T')[0];
+  console.log(`Filtering data to the last ${days} days (since ${cutoffDateStr})`);
+  console.log(`Dataset date range: ${sortedData[0].date} to ${mostRecentDate}`);
+  
+  return sortedData.filter(item => {
+    if (!item.date) return false;
+    return item.date >= cutoffDateStr;
+  });
+} 
